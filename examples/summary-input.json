@@ -1,0 +1,14 @@
+[
+  {"success": false, "best_score": 0.14},
+  {"success": false, "best_score": 0.28},
+  {"success": true, "best_score": 0.82},
+  {"success": false, "best_score": 0.37},
+  {"success": false, "best_score": 0.42},
+  {"success": true, "best_score": 0.87},
+  {"success": false, "best_score": 0.36},
+  {"success": false, "best_score": 0.50},
+  {"success": false, "best_score": 0.24},
+  {"success": true, "best_score": 0.90},
+  {"success": false, "best_score": 0.33},
+  {"success": false, "best_score": 0.47}
+]

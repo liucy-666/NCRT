@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.idea/
+.vscode/
+.env
+.env.*
+config.json
+output/
+results/
+*.docx
+*.pptx
