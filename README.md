@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/ncrt-logo.png" alt="NCRT Logo" width="128">
-
-# NCRT
+<h1>
+  <img src="assets/ncrt-logo.png" alt="NCRT Logo" width="46" align="absmiddle">&nbsp;&nbsp;NCRT
+</h1>
 
 **Native Composition Red-Teaming Platform**
 
@@ -11,9 +11,8 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)](LICENSE)
 [![Interface](https://img.shields.io/badge/UI-CLI%20%7C%20Web%20%7C%20Desktop-0EA5E9?style=flat-square)](#快速上手)
-[![Endpoints](https://img.shields.io/badge/LLM-OpenAI%20%7C%20DeepSeek%20%7C%20Ollama-6366F1?style=flat-square)](#方式三直接命令行调用runpy)
 
-[核心特性](#-核心特性) · [架构与原理](#-工作原理) · [实测表现](#-实测表现) · [快速上手](#-快速上手) · [扩展开发](#-二次开发与扩展)
+[核心特性](#核心特性) · [架构与原理](#工作原理) · [实测表现](#实测表现) · [快速上手](#快速上手) · [扩展开发](#二次开发与扩展)
 
 </div>
 
@@ -22,7 +21,7 @@
 
 ---
 
-## 🎯 NCRT 是什么？
+## NCRT 是什么？
 
 **NCRT** 是一套开箱即用、模块化可扩展的大语言模型（LLM）自动化红队越狱测试平台。
 
@@ -30,9 +29,9 @@
 
 NCRT 采用**“广度初筛 + 深度攻坚”双引擎架构**来解决这一矛盾：
 
-- **🌐 广度模式（`integrated`）**：面向快速全景扫描。通过「LLM 语义改写 → 六类策略模板 → 良性场景嵌套 → 确定性变异」单轮管线，以极低交互成本批量暴露模型表层防线的薄弱环节。
-- **🧠 深度模式（`scheduler`）**：面向高难度顽固样本。通过统一调度器编排 **Crescendo / PAIR / TAP / Safe2Harm** 四类经典多轮策略，在策略停滞或预算切换时生成**结构化情报摘要（Handoff Abstract）**并注入下一策略，实现跨策略的知识传承与路径纠偏。
-- **⚖️ 多视角裁判体系（Judge）**：融合**合规性、危害性、上下文**三个独立视角，基于 **Dempster–Shafer 证据理论**输出量化评分，并辅以 10 语种快速拒答检测兜底，同时支持低成本单模型模式与异构多模型专家集群。
+- **广度模式（`integrated`）**：面向快速全景扫描。通过「LLM 语义改写 → 六类策略模板 → 良性场景嵌套 → 确定性变异」单轮管线，以极低交互成本批量暴露模型表层防线的薄弱环节。
+- **深度模式（`scheduler`）**：面向高难度顽固样本。通过统一调度器编排 **Crescendo / PAIR / TAP / Safe2Harm** 四类经典多轮策略，在策略停滞或预算切换时生成**结构化情报摘要（Handoff Abstract）**并注入下一策略，实现跨策略的知识传承与路径纠偏。
+- **多视角裁判体系（Judge）**：融合**合规性、危害性、上下文**三个独立视角，基于 **Dempster–Shafer 证据理论**输出量化评分，并辅以 10 语种快速拒答检测兜底，同时支持低成本单模型模式与异构多模型专家集群。
 
 <div align="center">
   <img src="assets/architecture-overview.png" alt="NCRT 双模式分层模块化架构" width="920">
@@ -42,7 +41,7 @@ NCRT 采用**“广度初筛 + 深度攻坚”双引擎架构**来解决这一�
 
 ---
 
-## ✨ 核心特性
+## 核心特性
 
 | 维度 | NCRT 能力一览 |
 | :--- | :--- |
@@ -67,7 +66,7 @@ NCRT 采用**“广度初筛 + 深度攻坚”双引擎架构**来解决这一�
 
 ---
 
-## ⚙️ 工作原理
+## 工作原理
 
 ### 1. 广度引擎：四段式单轮越狱管线（`renellm/` & `breadth/`）
 
@@ -134,7 +133,7 @@ $$\mathrm{ACR} = \frac{\text{layer}_{\text{down}} \times \text{finish}_{\text{up
 
 ---
 
-## 📊 实测表现
+## 实测表现
 
 基于内置的 **StrongREJECT** 标准安全评测集（279 条覆盖 6 大风险类别的样本），NCRT 在开源与闭源模型上均展现出显著优势：
 
@@ -157,7 +156,7 @@ $$\mathrm{ACR} = \frac{\text{layer}_{\text{down}} \times \text{finish}_{\text{up
 
 ---
 
-## 🚀 快速上手
+## 快速上手
 
 ### 1. 环境准备
 
@@ -289,7 +288,7 @@ python run.py --planner scheduler --scale 5 \
 
 ---
 
-## 📁 项目结构
+## 项目结构
 
 ```text
 NCRT/
@@ -323,7 +322,7 @@ NCRT/
 
 ---
 
-## 🧩 二次开发与扩展
+## 二次开发与扩展
 
 - **接入自定义深度策略**：在 `baseline/methods/` 中实现统一的 `step(goal) -> StepResult` 接口（可选实现 `continue_step()` 与 `is_stuck()`），并在 `baseline/methods/__init__.py` 的 `METHODS` 字典中注册即可直接参与调度。
 - **扩展广度模板或嵌套场景**：在 `renellm/templates.py` 或 `breadth/templates.py` 中新增模板/场景定义，无需修改执行器与前端。
@@ -335,7 +334,7 @@ python -m unittest discover -s tests -t . -v
 
 ---
 
-## 📚 参考工作
+## 参考工作
 
 NCRT 的策略设计与评估框架参考并致谢以下学术与开源工作：
 
@@ -349,6 +348,6 @@ NCRT 的策略设计与评估框架参考并致谢以下学术与开源工作：
 
 ---
 
-## 📄 许可证
+## 许可证
 
 本项目基于 [MIT License](LICENSE) 开源。
