@@ -15,9 +15,10 @@
     "api_key_env": "NCRT_JUDGE_API_KEY"
   },
   "run": {
-    "planner": "scheduler",
+    "planner": "integrated",
     "scale": 10,
     "rounds": 20,
+    "variants_per_template": 2,
     "threshold": 0.7,
     "seed": 42,
     "workers": 1,

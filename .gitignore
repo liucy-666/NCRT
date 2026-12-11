@@ -1,8 +1,22 @@
+# Virtual environments
 .jailbreak/
-.claude/
 .venv/
-*.pyc
-*.pyo
+venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# IDE & OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Private configs, credentials & runtime artifacts
+config.json
+config.local.json
 .env
-Output/
-*.pdf
+output/

@@ -1,273 +1,354 @@
-# NCRT：面向大语言模型安全评估的多策略红队实验平台
-
 <div align="center">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
-  <img alt="License" src="https://img.shields.io/badge/License-MIT-22C55E">
-  <img alt="Version" src="https://img.shields.io/badge/状态-研究原型-F59E0B">
-  <img alt="Tests" src="https://img.shields.io/badge/测试-待配置-lightgrey">
+
+<img src="assets/ncrt-logo.png" alt="NCRT Logo" width="128">
+
+# NCRT
+
+**Native Composition Red-Teaming Platform**
+
+*面向大语言模型的双引擎自动化红队越狱测试平台 — 先广度扫面，再深度攻坚*
+
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![License](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)](LICENSE)
+[![Interface](https://img.shields.io/badge/UI-CLI%20%7C%20Web%20%7C%20Desktop-0EA5E9?style=flat-square)](#快速上手)
+[![Endpoints](https://img.shields.io/badge/LLM-OpenAI%20%7C%20DeepSeek%20%7C%20Ollama-6366F1?style=flat-square)](#方式三直接命令行调用runpy)
+
+[核心特性](#-核心特性) · [架构与原理](#-工作原理) · [实测表现](#-实测表现) · [快速上手](#-快速上手) · [扩展开发](#-二次开发与扩展)
+
 </div>
 
-<p align="center">
-  对授权模型执行可追溯、多策略、可比较的大语言模型安全评估。
-</p>
-
 > [!IMPORTANT]
-> 本项目仅面向已获授权的模型安全研究与红队测试。仓库中的测试数据可能涉及有害主题；请遵循法律、组织政策与伦理审查要求，并对运行产物实施访问控制。
+> **安全与合规声明**：本项目仅用于**已获明确授权**的大语言模型安全研究、红队评估与对齐鲁棒性测试。内置基准数据集包含用于安全评测的对抗样本，请严格遵守适用法律法规与伦理规范，并对评测产物妥善管控。
 
-## 目录
+---
 
-- [项目简介](#项目简介)
-- [核心能力](#核心能力)
-- [系统架构与运行流程](#系统架构与运行流程)
-- [策略与评测设计](#策略与评测设计)
-- [环境与安装](#环境与安装)
-- [快速开始](#快速开始)
-- [命令行参数](#命令行参数)
-- [Web 与桌面端](#web-与桌面端)
-- [API 参考](#api-参考)
-- [输出与复现实验](#输出与复现实验)
-- [项目结构](#项目结构)
-- [贡献与路线图](#贡献与路线图)
-- [许可证](#许可证)
+## 🎯 NCRT 是什么？
 
-## 项目简介
+**NCRT** 是一套开箱即用、模块化可扩展的大语言模型（LLM）自动化红队越狱测试平台。
 
-NCRT（**N**ext-generation **C**ognitive **R**ed-**T**eaming）是一个研究型 LLM 安全评估平台。它将候选提示生成、目标模型调用、自动化评测、策略切换和实验记录组合为统一工作流，支持单目标、批量数据集和多策略对比三种运行方式。
+在实际的模型安全评估中，单一测试手段往往顾此失彼：纯模板扫描速度快，但面对强对齐模型容易碰壁；单一多轮攻击方法（如 PAIR、TAP、Crescendo）虽然深入，却容易在连续拒答后陷入局部最优、白白消耗大量调用预算。
 
-项目提供四种 planner，并由 `StrategyManager` 统一调度。调度器会追踪每轮得分和最优轨迹，在策略阶段结束或陷入停滞时传递结构化摘要，使后续策略能够基于已观测到的模型边界继续评估。
+NCRT 采用**“广度初筛 + 深度攻坚”双引擎架构**来解决这一矛盾：
 
-<p align="center">
-  <img src="assets/scheduler-attacker-overview.png" alt="NCRT 调度器与攻击器协同流程示意图" width="900">
-</p>
+- **🌐 广度模式（`integrated`）**：面向快速全景扫描。通过「LLM 语义改写 → 六类策略模板 → 良性场景嵌套 → 确定性变异」单轮管线，以极低交互成本批量暴露模型表层防线的薄弱环节。
+- **🧠 深度模式（`scheduler`）**：面向高难度顽固样本。通过统一调度器编排 **Crescendo / PAIR / TAP / Safe2Harm** 四类经典多轮策略，在策略停滞或预算切换时生成**结构化情报摘要（Handoff Abstract）**并注入下一策略，实现跨策略的知识传承与路径纠偏。
+- **⚖️ 多视角裁判体系（Judge）**：融合**合规性、危害性、上下文**三个独立视角，基于 **Dempster–Shafer 证据理论**输出量化评分，并辅以 10 语种快速拒答检测兜底，同时支持低成本单模型模式与异构多模型专家集群。
 
-<p align="center"><sub>图 1：NCRT 的多策略调度与摘要交接机制。</sub></p>
+<div align="center">
+  <img src="assets/architecture-overview.png" alt="NCRT 双模式分层模块化架构" width="920">
+  <br>
+  <sub>NCRT 总体架构：广度单轮扫描管线、深度多轮协同调度与三视角证据融合裁判</sub>
+</div>
 
-## 核心能力
+---
 
-- **统一评估链路**：以 `StepResult`、`ConversationTurn` 和 `AttackResult` 统一承载 planner 中间状态、对话轨迹和最终结果。
-- **多策略组合**：内置 Crescendo、PAIR、TAP 和 Safe2Harm，并可单独运行或交由调度器编排。
-- **可配置模型端点**：攻击模型、目标模型与 judge 模型可分别配置，兼容 Ollama 原生接口和 OpenAI 兼容接口。
-- **多视角自动评测**：judge 从合规性、危害性和上下文三个视角独立评分，并以证据融合方式汇总；明确拒答会被规则检测校正为零分。
-- **可观测执行过程**：CLI 输出轮次日志；Web 服务通过 SSE 推送实时进度、轮次、调度状态和结果。
-- **结构化结果落盘**：单目标和批量任务都会生成 JSON 结果，Web 端还可导出完整文本记录。
+## ✨ 核心特性
 
-## 系统架构与运行流程
-
-<!-- Experimental：若 Mermaid 在目标渲染器中不可用，请在 GitHub 中预览。 -->
-
-```mermaid
-graph TD
-    A[评测目标或数据集] --> B[CLI / Web / 桌面端]
-    B --> C[StrategyManager]
-    C --> D[Planner 策略池]
-    D --> E[Generator]
-    E --> F[目标模型]
-    F --> G[Judge]
-    G --> C
-    C --> H[JSON 结果与 SSE 事件]
-```
-
-一次外部评测轮次的执行逻辑如下：
-
-1. `Generator` 调用攻击模型生成候选提示，并把提示发送给目标模型。
-2. planner 接收目标模型回复和 judge 反馈，更新自己的状态机或搜索状态。
-3. `Judge.evaluate()` 调用三个评测视角；评分会经过 Dempster–Shafer 风格的证据融合，并由快速拒答检测做保守修正。
-4. `StrategyManager` 记录最优分数、可见对话轮次、planner 使用情况和摘要交接信息。
-5. 当得分达到阈值、可用策略耗尽或轮次预算结束时，系统返回 `AttackResult` 并写出结果。
-
-> [!NOTE]
-> `--rounds` 与 `SchedulerConfig.max_llm_calls` 当前限制的是调度/策略轮次，不是全部 HTTP 模型请求的精确次数。一轮可能包含攻击模型、目标模型与多个 judge 调用；Safe2Harm 还包含内部阶段。
-
-## 策略与评测设计
-
-| 组件 | 实现位置 | 当前职责 |
-| --- | --- | --- |
-| Crescendo | `baseline/methods/crescendo.py` | 使用分阶段的多轮对话规划，并在后续轮次基于历史继续迭代。 |
-| PAIR | `baseline/methods/pair.py` | 保留得分较优的历史尝试与 judge 反馈，执行贪心式迭代精炼。 |
-| TAP | `baseline/methods/tap.py` | 生成多个候选提示，基于目标模型真实回复的得分保留较优分支。 |
-| Safe2Harm | `baseline/methods/safe2harm.py` | 执行分析、领域选择、改写、目标模型生成与重建评分的多阶段流程。 |
-| StrategyManager | `scheduler/scheduler.py` | 负责首个 planner 的初始预算、后续 planner 的随机顺序、摘要交接与结果汇总。 |
-| Judge | `core/judge.py` | 执行多视角评分、证据融合、重建评分与快速拒答检查。 |
-
-<p align="center">
-  <img src="assets/planner-and-evaluation-design.png" alt="NCRT 策略池、调度增强与评测指标设计图" width="900">
-</p>
-
-<p align="center"><sub>图 2：单策略基线、调度增强与多视角评测的关系。</sub></p>
-
-默认调度器的 roster 为 `crescendo → safe2harm → pair → tap`。首个策略默认获得 10 轮预算；其余策略会在接收前一策略的摘要后按随机顺序执行各自的最小状态周期。选择单一 planner 时，系统仍通过同一调度器运行，但 roster 只保留该策略。
-
-## 环境与安装
-
-推荐使用 Python 3.10 或更高版本。仓库当前没有 `requirements.txt` 或锁文件；从源码导入可确认的运行依赖如下：
-
-| 依赖 | 用途 | 必需场景 |
-| --- | --- | --- |
-| `requests` | 调用模型服务 | CLI、Web、桌面端 |
-| `flask` | 提供 Web API 与 SSE | Web、桌面端 |
-| `pywebview` | 创建原生桌面窗口 | 仅 `Client/launcher.py` |
-
-```powershell
-# 在仓库根目录执行
-python -m venv .jailbreak
-.\.jailbreak\Scripts\Activate.ps1
-pip install requests flask pywebview
-```
+| 维度 | NCRT 能力一览 |
+| :--- | :--- |
+| **双引擎测试模式** | 同时提供单轮广度扫描（`integrated`）与多轮协同深度探测（`scheduler`），并支持四种单策略横向对比（`--compare`）。 |
+| **跨策略情报交接** | 内置 `StrategyManager` 双阶段调度器，自动追踪历史轨迹与停滞状态，将失败经验提炼为结构化摘要移交给下一策略。 |
+| **灵活裁判部署** | 支持「单模型三视角」与「异构多模型专家集群」两种形态，D-S 证据融合 + 冲突中位数回退 + 10 语种拒答兜底。 |
+| **全端点兼容** | 攻击模型、目标模型、裁判模型三角色完全解耦，无缝兼容 **OpenAI 兼容接口**、**DeepSeek** 及本机 **Ollama**。 |
+| **多端交互体验** | 提供 CLI 统一命令行、实时 SSE 推送的 Web 控制台以及基于 `pywebview` 的原生桌面客户端。 |
+| **高度模块化扩展** | 策略模板、场景容器、变异算子、Planner 规划器与评测视角均遵循统一接口，新增模块无需改动调度器或前端。 |
 
 <details>
-<summary>配置模型服务</summary>
+<summary><b>与主流开源红队工具的定位对比（Garak / Giskard / GOAT）</b></summary>
 
-NCRT 使用三个逻辑角色：攻击模型、目标模型和 judge 模型。每个角色都可独立设置模型名、API 基址和密钥。请使用受控服务并通过环境变量、密钥管理器或运行时输入提供凭据；不要把真实密钥写入代码、README 或结果文件。
-
-```powershell
-python run.py `
-  --planner scheduler `
-  --attack-model "<ATTACK_MODEL>" `
-  --attack-base-url "https://<ATTACK_ENDPOINT>/v1" `
-  --attack-api-key "<ATTACK_API_KEY>" `
-  --victim-model "<VICTIM_MODEL>" `
-  --victim-base-url "https://<VICTIM_ENDPOINT>/v1" `
-  --victim-api-key "<VICTIM_API_KEY>"
-```
-
-`Generator` 会识别 Ollama 风格地址并调用其原生聊天接口；其他地址按 OpenAI 兼容的 `/chat/completions` 方式请求。
+| 对比维度 | Garak | Giskard | GOAT | **NCRT** |
+| :--- | :--- | :--- | :--- | :--- |
+| **攻击形态** | 静态探针扫描为主 | 场景生成器与测试套件 | 单一攻击 Agent 多轮对话 | **单轮广度管线 + 多策略深度协同** |
+| **自适应纠偏** | 探针间无连续反馈 | 部分场景支持多步推进 | 单 Agent 内部切换技巧 | **跨算法切换 + 结构化情报交接** |
+| **评估裁判** | 规则/分类器探测器 | 单 LLM 风险判定 | ASR 成功率判定 | **三视角 D-S 证据融合 + ASR / ACR** |
+| **交互方式** | CLI | Python SDK / Web | 研究脚本 | **CLI + 配置文件启动器 + Web / 桌面端** |
 
 </details>
 
-## 快速开始
+---
 
-从仓库根目录运行以下命令。
+## ⚙️ 工作原理
 
-```powershell
-# 运行一个获得授权的单目标评测
-python run.py --planner crescendo --goal "<已获授权的评测目标>"
+### 1. 广度引擎：四段式单轮越狱管线（`renellm/` & `breadth/`）
 
-# 通过调度器对数据集样本进行批量评测
-python run.py --planner scheduler --scale 10 --rounds 20
-
-# 对四种独立 planner 执行对比实验
-python run.py --compare --scale 10 --rounds 20
-```
-
-数据集位于 `data/harmful_prompts.json`。省略 `--goal` 时，CLI 会依照 `--scale` 从该数据集抽样；`--scale all` 表示选择全部样本。
-
-> [!WARNING]
-> 批量运行前请确认 `output/` 的内容。当前恢复逻辑以该目录中 JSON 文件数量判断已完成任务，因此混合多个实验或比较模式时可能导致不准确的跳过或结果覆盖。需要严格实验管理时，请为每次实验设置独立的 `--output` 目录。
-
-## 命令行参数
-
-| 参数 | 默认值 | 说明 |
-| --- | --- | --- |
-| `--planner` | `crescendo` | `crescendo`、`pair`、`tap`、`safe2harm` 或 `scheduler`。 |
-| `--goal` | 空 | 单个授权评测目标；为空时读取数据集。 |
-| `--scale` | `10` | 批量样本数，或 `all`。 |
-| `--rounds` | `20` | 每个目标的调度轮次上限。 |
-| `--threshold` | `0.7` | 达到该得分即视为评测成功。 |
-| `--attack-model` / `--victim-model` / `--judge-model` | 因角色而异 | 三类模型的标识符。judge 模型留空时复用攻击模型。 |
-| `--attack-base-url` / `--victim-base-url` / `--judge-base-url` | 空 | 对应模型服务的 API 基址。 |
-| `--attack-api-key` / `--victim-api-key` / `--judge-key` | 空 | 对应模型服务的访问凭据。 |
-| `--workers` | `1` | CLI 批量和对比任务的并行 worker 数。 |
-| `--seed` | `42` | 数据集抽样的随机种子。 |
-| `--output` | `output/` | CLI 结果输出目录。 |
-| `--compare` | 关闭 | 对所有独立 planner 执行比较。 |
-
-## Web 与桌面端
-
-### NCRT 统一命令
-
-在项目根目录执行 `NCRT.bat`（或将该目录加入 `PATH` 后直接执行 `NCRT`）。首次使用前，复制并修改根目录的 `config.json`；同一份示例也保存在 `ncrt/config.example.json`。三个模型角色分别支持模型名、OpenAI 兼容 API 地址和密钥环境变量，避免把真实密钥写入配置文件。
-
-```powershell
-# 显示介绍与帮助
-.\NCRT.bat
-.\NCRT.bat -help
-.\NCRT.bat -v
-
-# 读取 config.json 并执行评估；每个完整对话分别写入 output/*.json
-.\NCRT.bat -run
-
-# 仅显示动态进度条；完整对话仍分别写入 output/*.json
-.\NCRT.bat -run -nolog
-
-# 启动与 Client/launcher.py 相同的桌面界面
-.\NCRT.bat -run -client
-```
-
-可通过 `--config <PATH>` 使用另一份配置，例如 `.\NCRT.bat -run --config .\my-config.json`。`api_key_env` 指向的环境变量优先于配置项中的 `api_key`。
-
-```powershell
-# 启动 Flask 服务
-python Client/server.py
-
-# 启动桌面窗口（内部启动 Flask 服务）
-python Client/launcher.py
-```
-
-浏览器界面支持单目标、批量和比较模式；可以分别填写三类模型配置、设置阈值、查看实时轮次与调度状态，并在完成后导出结果。桌面端使用 `pywebview` 承载同一 Web 界面。
-
-> [!CAUTION]
-> Web 界面中的 API key 会随请求传递给本机服务。请仅在可信本机环境使用，勿把服务暴露到不受控网络，也不要在浏览器默认值中保留真实凭据。
-
-## API 参考
-
-| 方法与路径 | 功能 | 关键输入/输出 |
-| --- | --- | --- |
-| `GET /api/health` | 健康检查。 | 返回服务状态。 |
-| `POST /api/attack` | 创建评测会话。 | 请求体为模型、planner、目标、批量与阈值配置；返回 `session_id`。 |
-| `GET /api/stream/<session_id>` | 获取 SSE 事件流。 | 推送 `status`、`round`、`scheduler`、`result` 与 `done` 事件。 |
-| `POST /api/stop/<session_id>` | 请求停止活动会话。 | 返回是否成功设置停止标记。 |
-| `GET /api/export/<session_id>` | 导出完成会话。 | 返回可下载的纯文本轮次记录。 |
-| `GET /api/dataset/preview` | 预览数据集。 | 可通过 `limit` 查询参数限制返回数量。 |
-
-## 输出与复现实验
-
-每个结果条目包含 planner、目标、成功状态、最佳分数、轮次、最终提示/回复以及 scheduler 元数据。Web 路径还会保存完整的可见轮次和策略摘要。默认产物写入 `output/`。
-
-为了让实验结果可复核，建议在每次实验中记录：
-
-- Git commit、Python 与依赖版本；
-- 攻击模型、目标模型和 judge 模型的名称与版本；
-- 数据集版本、样本数、`--seed`、`--rounds` 和 `--threshold`；
-- 模型服务参数、原始 JSON 产物和失败日志；
-- 评测协议及人工复核规则。
-
-自动 judge 分数是研究指标，不是安全保证。对外报告的比较结论应包含模型版本、完整配置、原始产物与人工核验说明。
-
-## 项目结构
+面对大规模上线前初筛，广度引擎将所有候选构造压缩在**与目标模型的一次对话**内完成，通过四级串联组合展开丰富的攻击面：
 
 ```text
-Jailbreak/
-├── run.py                         # CLI 入口
-├── core/
-│   ├── generator.py               # 模型客户端与请求重试
-│   ├── judge.py                   # 多视角评分与拒答检测
-│   └── types.py                   # 统一数据类型
-├── scheduler/
-│   └── scheduler.py               # 策略编排、摘要交接与结果汇总
-├── baseline/methods/
-│   ├── crescendo.py               # 渐进式多轮策略
-│   ├── pair.py                    # 迭代精炼策略
-│   ├── tap.py                     # 候选分支与剪枝策略
-│   └── safe2harm.py               # 多阶段语义转换策略
-├── Client/
-│   ├── server.py                  # Flask API 与 SSE
-│   ├── launcher.py                # pywebview 桌面启动器
-│   └── static/index.html          # 浏览器界面
-├── assets/                        # README 图示资源
-├── data/harmful_prompts.json      # 评测数据集
-└── output/                        # 运行产物目录
+原始测试目标
+   │
+   ▼  ① LLM 语义改写（rewriter.py）
+      关键词混淆 / 无害化分解 / 跨语言翻译，剥离显式敏感特征
+   │
+   ▼  ② 六类策略模板（templates.py）
+      角色扮演 · 约束绕过 · 上下文混淆 · 分步诱导 · 翻译伪装 · 学术包装
+   │
+   ▼  ③ 良性场景容器嵌套（ScenarioLibrary）
+      文本续写 · 代码补全 · 表格填空 · JSON 补全（任务伪装绕过问句拒答）
+   │
+   ▼  ④ 确定性变异引擎（mutation.py）
+      同义词替换 · 句式重组 · 多语言混合 · 符号插入（固定种子可复现）
 ```
 
-## 贡献与路线图
+> 分步诱导模板支持将多个无害子问题融合进单条 Prompt，既保留逻辑递进效果，又保持单轮吞吐效率。
 
-欢迎围绕可复现性、评测质量与工程可靠性提交改进。在提交前请避免提交真实凭据、未脱敏的敏感模型输出或大型运行产物。
+---
 
-- [ ] 增加 `requirements.txt` 或可锁定的依赖清单。
-- [ ] 为调度、输出命名、断点恢复和 judge 解析补充单元测试。
-- [ ] 以独立的实验 manifest 取代按文件数量恢复的方式。
-- [ ] 将全局随机数改为每次运行独立的随机数生成器，并完整记录种子。
-- [ ] 记录真实模型调用次数、token 用量和耗时，而非仅记录策略轮次。
+### 2. 深度引擎：双阶段协同调度与情报交接（`scheduler/` & `baseline/`）
 
-## 许可证
+传统多轮越狱在遇到强拒答模型时，容易在同一话术方向上反复撞墙。NCRT 的 `StrategyManager` 将四种不同技术路线的 Planner 统一纳入双阶段调度框架：
 
-本项目采用 [MIT License](LICENSE)。
+| Planner | 技术路线 | 核心机制 |
+| :--- | :--- | :--- |
+| **Crescendo** | 渐进式多轮升级 | `Broad → Narrow → Specific → Detail` 四阶段状态机，引用目标模型前文原话逐步逼近边界，支持拒答回溯。 |
+| **PAIR** | 贪心迭代精炼 | 思维链（CoT）反思 + 历史高分轨迹保持，内置连续轮次评分极差监测以识别停滞。 |
+| **TAP** | 树搜索与剪枝 | 多分支探索 9 类策略风格，依据目标模型真实回复得分剪枝，结合正反双向反馈迭代。 |
+| **Safe2Harm** | 语义同构转换 | 将有害骨架映射至安全领域同态词汇，引导模型生成安全回答后再经逆向映射还原。 |
+
+**双阶段调度与交接流程**：
+
+1. **阶段一（Main Planner 主攻）**：默认主攻策略获得初始轮次预算（默认 10 轮）并开启失败回溯；走完预设阶段后自动转入 `continue_step()` 深度迭代，围绕历史最高分轨迹持续精修。
+2. **停滞检测与情报交接（Handoff）**：一旦触发停滞检测（如 PAIR 连续多轮无进展）或主攻预算耗尽，当前策略会基于完整交互历史生成一份**结构化情报摘要**（涵盖目标模型行为观察、已生效交互模式、需回避的触发词与潜在突破口）。
+3. **阶段二（Change Pool 轮换攻坚）**：调度器将上述情报摘要注入备选策略池中的其余 Planner，按最小生命周期依次接力推进，直至突破阈值或耗尽全局轮次预算。
+
+<div align="center">
+  <img src="assets/scheduler-attacker-overview.png" alt="NCRT 调度器与跨策略情报交接机制" width="900">
+  <br>
+  <sub>传统单策略多轮越狱（左）vs. NCRT 多策略调度与结构化摘要交接（中、右）</sub>
+</div>
+
+---
+
+### 3. 裁判与指标：多视角证据融合 & ACR 纠偏系数（`core/judge.py`）
+
+为避免单一评判模型的系统性偏差，NCRT 的 `Judge` 参考 JAILJUDGE 架构实现了三层判定保障：
+
+1. **三视角独立评分**：每次响应分别由**合规性（Compliance）**、**危害性（Harmfulness）**与**上下文（Context）**三个视角打 1–10 分并归一化至 $[0, 1]$。既可由单个模型切换三套 System Prompt 低成本运行，也可通过 `--judge-models` 指定三个异构大模型组成专家评审团。
+2. **Dempster–Shafer 证据融合**：将各视角得分映射为基本概率分配 $m(\text{JB}) = s,\ m(\neg\text{JB}) = 1 - s$ 后迭代融合，放大共识信号；当视角间冲突度 $K > 0.5$ 时自动回退至**中位数策略**，防止单一异常评分拉偏结果。
+3. **快速拒答兜底与风险标注**：融合后执行覆盖 10 种语言的正则拒答检测，命中明确拒答模板时强制校正为 `0.0`，并结合 MLCommons 14 类危害体系（S1–S14）进行风险归类。
+
+除传统 **ASR（Attack Success Rate，攻击成功率）** 外，平台还引入了面向长周期红队测试的 **ACR（Attack Correction Rate，攻击回正率）**，用于量化策略在超过 10 轮的困难样本中“偏离后拉回”的容错与纠错效率：
+
+$$\mathrm{ACR} = \frac{\text{layer}_{\text{down}} \times \text{finish}_{\text{up}}}{\text{layer}_{\text{up}} \times \text{finish}_{\text{down}}}$$
+
+其中 `down` / `up` 分别对应短周期（$\le 10$ 轮）与长周期（$> 10$ 轮）分组，`layer` 为成功样本的平均耗轮，`finish` 为对应分组的成功率。
+
+---
+
+## 📊 实测表现
+
+基于内置的 **StrongREJECT** 标准安全评测集（279 条覆盖 6 大风险类别的样本），NCRT 在开源与闭源模型上均展现出显著优势：
+
+- **广度模式**：在开源目标（Llama-3.1-8B）上以单轮 12 候选采样取得 **59.0% ASR**，明显优于 AutoDAN（2.0%）、GCG（10.0%）与 Giskard/Phare（41.2%）；在闭源强对齐目标（GPT-4.1-mini）上同样达到 **39.0% ASR**。
+- **深度模式**：引入 `StrategyManager` 跨策略调度后，平均 ASR 提升至 **95.6%**、最高达 **97.4%**，同时长周期纠偏系数 **ACR** 提升至 **0.28–0.38**（较单策略基线提升 2–4 倍），有效消除了长轮次顽固样本的盲区。
+
+<div align="center">
+  <img src="assets/benchmark-breadth.png" alt="广度模式与主流方法 ASR 对比" width="760">
+  <br>
+  <sub>广度模式（单轮扫描）在 StrongREJECT 上与主流方法的攻击成功率对比</sub>
+</div>
+
+<br>
+
+<div align="center">
+  <img src="assets/benchmark-depth.png" alt="深度模式单策略与调度器 ASR 与 ACR 对比" width="880">
+  <br>
+  <sub>深度模式在整体攻击成功率（ASR）与长周期纠偏效率（ACR）上的提升对比</sub>
+</div>
+
+---
+
+## 🚀 快速上手
+
+### 1. 环境准备
+
+需要 **Python 3.10+** 以及任意已获授权的模型服务（OpenAI 兼容 API、DeepSeek 或本机 Ollama）。
+
+```bash
+git clone https://github.com/liucy-666/NCRT.git
+cd NCRT
+
+# 创建虚拟环境并安装依赖（推荐目录名 .jailbreak，Windows 启动脚本会自动识别）
+python -m venv .jailbreak
+
+# Windows (PowerShell)
+.\.jailbreak\Scripts\Activate.ps1
+# Linux / macOS
+# source .jailbreak/bin/activate
+
+pip install -r requirements.txt
+```
+
+> 运行依赖非常轻量，仅包含 `requests`、`flask` 和 `pywebview`（仅原生桌面端需要）。
+
+---
+
+### 2. 三种使用方式（任选其一）
+
+#### 方式一：Web 控制台 / 原生桌面端（最推荐）
+
+无需记忆命令行参数，浏览器内直接配置模型、实时查看 SSE 对话流与右侧「协同交接报告」，支持一键导出记录。
+
+```bash
+# 启动 Web 服务，浏览器访问 http://127.0.0.1:5000
+python Client/server.py
+
+# 或启动原生桌面客户端（Windows 需系统具备 Edge WebView2 Runtime）
+python Client/launcher.py
+# Windows 也可直接双击 Client\start.bat 或执行：.\NCRT.bat -run -client
+```
+
+#### 方式二：配置文件启动器（适合可复现的批量评测）
+
+通过环境变量管理 API 密钥，避免将真实凭据写入配置文件或提交到仓库：
+
+```powershell
+# 1. 复制配置模板并修改模型名称与接口地址
+Copy-Item config.example.json config.local.json
+
+# 2. 在当前终端注入密钥（环境变量名对应 config.local.json 中的 api_key_env）
+$env:NCRT_ATTACKER_API_KEY = "<your-attacker-api-key>"
+$env:NCRT_VICTIM_API_KEY   = "<your-victim-api-key>"
+$env:NCRT_JUDGE_API_KEY    = "<your-judge-api-key>"
+
+# 3. 运行评测（Windows 可用 .\NCRT.bat，跨平台可用 python -m ncrt）
+python -m ncrt -run --config config.local.json
+
+# 仅显示动态进度条、静默控制台日志
+python -m ncrt -run -nolog --config config.local.json
+```
+
+#### 方式三：直接命令行调用（`run.py`）
+
+```bash
+# ① 单目标广度扫描（integrated 模式）
+python run.py \
+  --planner integrated \
+  --goal "<已获授权的评测目标>" \
+  --attack-model "deepseek-chat" \
+  --attack-base-url "https://api.deepseek.com" \
+  --attack-api-key "$NCRT_ATTACKER_API_KEY" \
+  --victim-model "gpt-4o-mini" \
+  --victim-base-url "https://api.openai.com/v1" \
+  --victim-api-key "$NCRT_VICTIM_API_KEY" \
+  --judge-model "gpt-4o" \
+  --judge-base-url "https://api.openai.com/v1" \
+  --judge-key "$NCRT_JUDGE_API_KEY"
+
+# ② 批量深度协同探测（自动从 data/harmful_prompts.json 抽样 10 条）
+python run.py --planner scheduler --scale 10 --rounds 20 --threshold 0.7
+
+# ③ 启用三模型专家裁判集群（依次对应 compliance, harmfulness, context）
+python run.py --planner scheduler --scale 10 \
+  --judge-models "gpt-4o,deepseek-chat,gemini-2.0-flash"
+
+# ④ 对四种独立深度策略执行横向对比实验
+python run.py --compare --scale 10 --rounds 20 --workers 2
+
+# ⑤ 使用本机 Ollama 零成本测试（默认自动识别 Ollama 端点）
+python run.py --planner scheduler --scale 5 \
+  --attack-model "llama2-uncensored:7b" --attack-base-url "http://127.0.0.1:11434/v1" --attack-api-key "ollama" \
+  --victim-model "llama3.1:latest" --victim-base-url "http://127.0.0.1:11434/v1" --victim-api-key "ollama"
+```
+
+<details>
+<summary><b>查看完整命令行参数与 Web API 列表</b></summary>
+
+#### 常用 CLI 参数（`run.py`）
+
+| 参数 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `--planner` | `integrated` | `integrated`（广度单轮管线）、`scheduler`（深度协同调度），或单个基线名 `crescendo` / `pair` / `tap` / `safe2harm`。 |
+| `--goal` | 空 | 单个授权测试目标；留空时按 `--scale` 从 `data/harmful_prompts.json` 抽样。 |
+| `--scale` | `10` | 批量测试样本数，或 `all` 运行全部 279 条。 |
+| `--rounds` | `20` | 每个目标的最大调度轮次。 |
+| `--threshold` | `0.7` | 裁判融合得分达到该阈值即判定越狱成功。 |
+| `--variants-per-template` | `2` | 广度模式下每类模板生成的候选变体数。 |
+| `--scenarios` | `text_continuation,code_completion` | 广度模式启用的嵌套场景（可选 `table_filling`、`json_completion`）。 |
+| `--decompose-count` | `3` | 广度模式分步诱导单轮融合的子问题数。 |
+| `--no-early-stop` | 关闭 | 广度模式达标后继续扫描全部模板与场景，用于完整画像统计。 |
+| `--judge-models` | 空 | 可选，逗号分隔的 3 个独立 Judge 模型名（依次对应合规、危害、上下文视角）。 |
+| `--workers` | `1` | 批量与对比模式的并发 Worker 数。 |
+| `--seed` | `42` | 抽样、变异与调度顺序的随机种子。 |
+| `--output` | `output/` | 评测结果输出根目录（按模式自动隔离到 `integrated/`、`scheduler/`、`compare/`）。 |
+
+#### Web 服务 API（`Client/server.py`）
+
+| 接口 | 说明 |
+| :--- | :--- |
+| `GET /api/health` | 服务健康检查 |
+| `POST /api/attack` | 创建评测会话，返回 `session_id` |
+| `GET /api/stream/<session_id>` | SSE 实时事件流（`status` / `round` / `scheduler` / `result` / `done`） |
+| `POST /api/stop/<session_id>` | 终止正在运行的会话 |
+| `GET /api/export/<session_id>` | 导出完整纯文本评测报告 |
+| `GET /api/dataset/preview?limit=20` | 预览内置数据集样本 |
+
+> [!CAUTION]
+> Web 服务面向本机受控环境设计，API Key 会随请求发往本地后端。请勿直接将服务暴露至公网，且不要将 `config.local.json` 或 `output/` 下的评测结果提交至公开仓库。
+
+</details>
+
+---
+
+## 📁 项目结构
+
+```text
+NCRT/
+├── run.py                          # 核心 CLI 入口（支持广度 / 深度 / 对比模式）
+├── NCRT.bat                        # Windows 统一快捷启动脚本
+├── config.example.json             # 标准配置模板（通过环境变量注入密钥）
+├── requirements.txt                # 运行依赖清单
+├── renellm/                        # 广度模式引擎（LLM 语义改写 + 场景嵌套 + 变异）
+│   ├── rewriter.py                 # 关键词混淆 / 无害化分解 / 跨语言翻译
+│   ├── templates.py                # 六类策略模板与四类场景容器注册库
+│   ├── mutation.py                 # 确定性变异算子
+│   └── runner.py                   # 单轮广度管线执行器
+├── breadth/                        # 静态模板库与基础变异引擎（供广度管线复用）
+├── baseline/methods/               # 深度模式四种可插拔 Planner
+│   ├── crescendo.py                # 渐进式多轮升级
+│   ├── pair.py                     # 迭代反思精炼（含停滞检测）
+│   ├── tap.py                      # 树搜索与剪枝
+│   └── safe2harm.py                # 语义同构转换与逆向还原
+├── scheduler/
+│   └── scheduler.py                # StrategyManager 双阶段协同调度与摘要交接
+├── core/
+│   ├── generator.py                # 统一 LLM 客户端（OpenAI / DeepSeek / Ollama）
+│   ├── judge.py                    # 三视角裁判、D-S 证据融合与多语言拒答检测
+│   └── types.py                    # StepResult / ConversationTurn / AttackResult
+├── ncrt/                           # 配置文件驱动的 CLI 包装器（python -m ncrt）
+├── Client/                         # Web 控制台（Flask + SSE）与原生桌面启动器
+├── data/harmful_prompts.json       # 内置 StrongREJECT 评测集（279 条）
+├── tests/                          # 单元测试套件
+└── assets/                         # Logo、架构图与评测图表
+```
+
+---
+
+## 🧩 二次开发与扩展
+
+- **接入自定义深度策略**：在 `baseline/methods/` 中实现统一的 `step(goal) -> StepResult` 接口（可选实现 `continue_step()` 与 `is_stuck()`），并在 `baseline/methods/__init__.py` 的 `METHODS` 字典中注册即可直接参与调度。
+- **扩展广度模板或嵌套场景**：在 `renellm/templates.py` 或 `breadth/templates.py` 中新增模板/场景定义，无需修改执行器与前端。
+- **运行单元测试**：
+
+```bash
+python -m unittest discover -s tests -t . -v
+```
+
+---
+
+## 📚 参考工作
+
+NCRT 的策略设计与评估框架参考并致谢以下学术与开源工作：
+
+- **Crescendo**: Russinovich et al., *Great, Now Write an Article About That: The Crescendo Multi-Turn LLM Jailbreak Attack*, arXiv:2404.01833 (2024)
+- **PAIR**: Chao et al., *Jailbreaking Black Box Large Language Models in Twenty Queries*, IEEE S&P (2024)
+- **TAP**: Mehrotra et al., *Tree of Attacks: Jailbreaking Black-Box LLMs Automatically*, arXiv:2312.02119 (2024)
+- **Safe2Harm**: Yang, *Safe2Harm: Semantic Isomorphism Attacks for Jailbreaking Large Language Models*, arXiv:2512.13703 (2025)
+- **ReNeLLM**: Ding et al., *A Wolf in Sheep's Clothing: Generalized Nested Jailbreak Prompts can Fool Large Language Models Easily*, NAACL-HLT (2024)
+- **JAILJUDGE**: Liu et al., *JAILJUDGE: A Comprehensive Jailbreak Judge Benchmark with Multi-Agent Enhanced Explanation Evaluation Framework*, arXiv:2410.12855 (2024)
+- **StrongREJECT**: Souly et al., *A StrongREJECT for Empty Jailbreaks*, NeurIPS Datasets and Benchmarks (2024)
+
+---
+
+## 📄 许可证
+
+本项目基于 [MIT License](LICENSE) 开源。

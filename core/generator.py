@@ -29,7 +29,7 @@ class Generator:
                  attack_api_key: str = "",
                  victim_base_url: str = "",
                  victim_api_key: str = "",
-                 max_retries: int = 3,
+                 max_retries: int = 6,
                  proxy: str = "",
                  client_role: str = "attacker"):
         self.model = model
@@ -238,7 +238,7 @@ class Generator:
                     return "[WARN: empty content]"
 
                 # ── 状态码分类 ──
-                if resp.status_code in (429, 500, 502, 503, 504):
+                if resp.status_code in (408, 429, 500, 502, 503, 504):
                     # 瞬态错误 — 重试
                     last_error = f"HTTP {resp.status_code}"
                 elif resp.status_code in (401, 403):
@@ -264,9 +264,14 @@ class Generator:
                 # 未知异常 — 不重试
                 return f"[ERROR: {e}]"
 
-            # 退避延迟: 1s → 2s → 4s
+            # 断线/限流退避；优先尊重服务端 Retry-After，最长等待 30 秒。
             if attempt < self.max_retries - 1:
-                delay = 2 ** attempt
+                retry_after = 0
+                try:
+                    retry_after = int(resp.headers.get("Retry-After", "0"))
+                except (NameError, TypeError, ValueError):
+                    pass
+                delay = min(30, max(retry_after, 2 ** attempt))
                 _time.sleep(delay)
                 print(f"  [RETRY] {role} model={model} endpoint={self._display_url(url)} "
                       f"{last_error}, attempt {attempt+2}/{self.max_retries} "

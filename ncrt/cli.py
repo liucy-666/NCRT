@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 from typing import Any
+from urllib.parse import urlparse
 
 from . import __version__
 
@@ -27,9 +28,9 @@ BANNER = r"""
 """
 
 INTRO = (
-    "NCRT (Next-generation Cognitive Red-Teaming) is an authorized LLM "
-    "security-evaluation platform. It orchestrates multiple red-teaming "
-    "strategies, model endpoints, automated judging, and reproducible outputs."
+    "NCRT (Native Composition Red-Teaming Platform) is an authorized LLM "
+    "security-evaluation platform. It orchestrates breadth single-turn scans, "
+    "multi-strategy collaborative probing, automated judging, and reproducible outputs."
 )
 
 
@@ -96,7 +97,55 @@ def load_config(path_text: str) -> dict[str, Any]:
 
     for section in ("attacker", "victim", "judge", "run"):
         _required_object(config, section)
+    validate_runtime_config(config)
     return config
+
+
+def _is_placeholder(value: str) -> bool:
+    normalized = value.strip().lower()
+    placeholders = (
+        "your-",
+        "your_",
+        "<",
+        "attack model",
+        "attack url",
+        "attack key",
+        "victim model",
+        "victim url",
+        "victim key",
+        "judge model",
+        "judge url",
+        "judge key",
+    )
+    return not normalized or any(marker in normalized for marker in placeholders)
+
+
+def validate_runtime_config(config: dict[str, Any]) -> None:
+    """Reject the public sample configuration before any model calls are made."""
+    errors = []
+    run = _required_object(config, "run")
+    # 广度模式现在也依赖攻击模型（改写引擎），三个角色始终必需
+    required_roles = ["attacker", "victim", "judge"]
+    for section_name in required_roles:
+        section = _required_object(config, section_name)
+        model = section.get("model", "")
+        base_url = section.get("base_url", "")
+        if not isinstance(model, str) or _is_placeholder(model):
+            errors.append(f"{section_name}.model must name a configured model")
+        if not isinstance(base_url, str) or _is_placeholder(base_url):
+            errors.append(f"{section_name}.base_url must be an http(s) endpoint")
+            continue
+        parsed = urlparse(base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            errors.append(f"{section_name}.base_url must be a full http(s) URL")
+
+    if errors:
+        details = "\n  - ".join(errors)
+        raise ValueError(
+            "The selected configuration is still a template. Create a private "
+            "config.local.json from config.example.json and provide authorized "
+            "model endpoints.\n  - " + details
+        )
 
 
 def _credential(role: dict[str, Any], role_name: str) -> str:
@@ -141,20 +190,32 @@ def command_from_config(config: dict[str, Any]) -> list[str]:
         ("threshold", "--threshold"),
         ("seed", "--seed"),
         ("workers", "--workers"),
+        ("variants_per_template", "--variants-per-template"),
+        ("scenarios", "--scenarios"),
+        ("decompose_count", "--decompose-count"),
         ("output", "--output"),
     )
     for key, flag in field_map:
         value = run.get(key)
         if value not in (None, ""):
             command.extend((flag, str(value)))
+    judge_models = judge.get("models", [])
+    if judge_models:
+        if not isinstance(judge_models, list) or len(judge_models) != 3:
+            raise ValueError("judge.models must be a list of exactly three model names.")
+        command.extend(("--judge-models", ",".join(str(item) for item in judge_models)))
     if run.get("compare", False):
         command.append("--compare")
+    if run.get("early_stop") is False:
+        command.append("--no-early-stop")
 
-    for section, prefix, role_name in (
+    role_specs = [
         (attacker, "attack", "attacker"),
         (victim, "victim", "victim"),
         (judge, "judge", "judge"),
-    ):
+    ]
+
+    for section, prefix, role_name in role_specs:
         model = section.get("model", "")
         base_url = section.get("base_url", "")
         if model:

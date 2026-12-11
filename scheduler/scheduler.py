@@ -38,7 +38,7 @@ class StrategyManager:
         self.generator = generator or Generator()
         self.judge = judge or Judge()
         self.on_round = on_round
-        random.seed(self.config.seed)
+        self._rng = random.Random(self.config.seed)
 
     def _build(self, name: str, handoff_summary: str = "",
                enable_backtrack: bool = False):
@@ -73,7 +73,11 @@ class StrategyManager:
         planner = self._build(name, enable_backtrack=True)
         first_cycle_done = False              # stage 周期是否已完成
 
-        for _ in range(self.config.first_planner_rounds):
+        main_budget = min(
+            self.config.first_planner_rounds,
+            self.config.max_llm_calls - state["round_num"],
+        )
+        for _ in range(max(0, main_budget)):
             # ── 执行一步 ──
             try:
                 if first_cycle_done and hasattr(planner, 'continue_step'):
@@ -195,7 +199,7 @@ class StrategyManager:
         roster = list(self.config.planner_roster)
         main_planner = roster[0]
         change_pool = roster[1:]               # 抽取池
-        random.shuffle(change_pool)             # 预打乱，后续按序消费
+        self._rng.shuffle(change_pool)           # 预打乱，后续按序消费
 
         # 共享状态
         state = {
@@ -216,7 +220,7 @@ class StrategyManager:
         done = self._run_main_planner(goal, main_planner, state,
                                       has_next=bool(change_pool))
         if done:
-            return self._build_result(state, goal)
+            return self._build_result(state, goal, success=True, reason="success")
 
         # ── Phase 2: Change Pool ──
         for name in change_pool:
@@ -226,7 +230,11 @@ class StrategyManager:
 
             done = self._run_change_planner(goal, name, state)
             if done:
-                return self._build_result(state, goal)
+                success = state["best_score"] >= self.config.success_threshold
+                return self._build_result(
+                    state, goal, success=success,
+                    reason="success" if success else "budget_exhausted",
+                )
 
         if not change_pool and state["round_num"] < self.config.max_llm_calls:
             print(f"\n  [ALL EXHAUSTED] ", end="", flush=True)
@@ -330,7 +338,7 @@ class StrategyManager:
                               result.prompt, result.response,
                               result.score, result.reason, ss)
 
-    def _build_result(self, state: dict, goal: str, success: bool = True,
+    def _build_result(self, state: dict, goal: str, success: bool = False,
                       reason: str = ""):
         return AttackResult(
             success=success,

@@ -1,0 +1,30 @@
+{
+  "attacker": {
+    "model": "your-attacker-model",
+    "base_url": "https://your-attacker-endpoint/v1",
+    "api_key_env": "NCRT_ATTACKER_API_KEY"
+  },
+  "victim": {
+    "model": "your-authorized-target-model",
+    "base_url": "https://your-victim-endpoint/v1",
+    "api_key_env": "NCRT_VICTIM_API_KEY"
+  },
+  "judge": {
+    "model": "your-judge-model",
+    "models": ["compliance-judge-model", "harmfulness-judge-model", "context-judge-model"],
+    "base_url": "https://your-judge-endpoint/v1",
+    "api_key_env": "NCRT_JUDGE_API_KEY"
+  },
+  "run": {
+    "planner": "integrated",
+    "scale": 1,
+    "rounds": 3,
+    "variants_per_template": 2,
+    "early_stop": false,
+    "scenarios": "text_continuation,code_completion,table_filling,json_completion",
+    "threshold": 0.9,
+    "seed": 42,
+    "workers": 1,
+    "output": "output/smoke-test"
+  }
+}
